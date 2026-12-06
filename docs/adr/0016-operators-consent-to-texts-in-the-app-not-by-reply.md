@@ -1,6 +1,6 @@
 # Operators consent to texts in the app, not by reply
 
-Status: accepted
+Status: accepted. ADR 0017 widens what Text Consent covers, from Notify Operator texts to every text about an Operator's own work.
 
 Notify Operator texts come from an alphanumeric sender name, which is one-way (ADR 0010): an Operator can't reply STOP, and a carrier's own opt-out handling never sees them. We still treat the Spam Act 2003's consent, identification and unsubscribe rules as binding, although a job text to a contractor about their own Route is arguably not a commercial message. So consent is held in the app as Text Consent (see `CONTEXT.md`), and a text goes out only when the Operator has said yes.
 

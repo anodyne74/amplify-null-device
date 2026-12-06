@@ -4,7 +4,7 @@ import { authorizeIamRequest } from '@/lib/server/authorizeIamRequest';
 import { planTextConsentChange, type TextConsentAnswer } from '@/lib/textConsent';
 
 /**
- * Changes an Operator's Text Consent (CONTEXT.md, ADR 0016). OperatorTextConsent
+ * Changes an Operator's Text Consent (CONTEXT.md, ADR 0016, ADR 0017). OperatorTextConsent
  * is read-only to clients, so this route is the only way to write it. It decides
  * who may change what (planTextConsentChange), writes the answer and exactly one
  * AuditLog entry together -- if the entry can't be written the answer is put
@@ -54,6 +54,7 @@ export async function POST(request: NextRequest) {
         phone: operator.phone,
         textConsent: current?.textConsent as TextConsentAnswer | null | undefined,
         textConsentMobile: current?.textConsentMobile,
+        textConsentScope: current?.textConsentScope,
       },
       consent,
       operatorAgreed: body.operatorAgreed === true,
@@ -87,6 +88,8 @@ export async function POST(request: NextRequest) {
             textConsent: current.textConsent,
             textConsentAt: current.textConsentAt,
             textConsentMobile: current.textConsentMobile,
+            // A row from before the scope existed has none; null puts it back as it was.
+            textConsentScope: current.textConsentScope ?? null,
           })
         : await client.models.OperatorTextConsent.delete({ id: operatorId });
       if (undoErrors?.length) {

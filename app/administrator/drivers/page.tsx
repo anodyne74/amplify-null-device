@@ -19,7 +19,7 @@ import { DataTable, type DataColumn } from '@/app/components/ui/data/DataTable';
 import { listOperators } from '@/lib/queries/ListOperators';
 import { updateOperator } from '@/lib/queries/UpdateOperator';
 import { listOperatorTextConsents } from '@/lib/queries/ListOperatorTextConsents';
-import { effectiveTextConsent, textConsentToggle, type TextConsentAnswer, type TextConsentState } from '@/lib/textConsent';
+import { effectiveTextConsent, textConsentToggle, TEXT_CONSENT_SCOPE, type TextConsentAnswer, type TextConsentState } from '@/lib/textConsent';
 import { australianMobile, mobileForDisplay, mobileToStore } from '@/lib/operatorMobile';
 import { getDateGroup } from '@/lib/aggregateRouteData';
 import { formatDurationCompact } from '@/lib/dashboardAnalytics';
@@ -59,7 +59,7 @@ type Driver = {
   /** The mobile as last saved; edits in the Mobile box don't count until saved. */
   savedPhone: string;
   /** The stored Text Consent answer and the mobile it was given for (the answer in force is `textConsent`). */
-  storedConsent: { textConsent?: TextConsentAnswer | null; textConsentMobile?: string | null };
+  storedConsent: { textConsent?: TextConsentAnswer | null; textConsentMobile?: string | null; textConsentScope?: string | null };
   /** Text Consent in force now (CONTEXT.md): unset once the number has changed. */
   textConsent: TextConsentState;
 };
@@ -146,7 +146,11 @@ export default function AdministratorDriversPage() {
       const consentsById = new Map(
         consentsResult.map((c) => [
           c.id,
-          { textConsent: c.textConsent as TextConsentAnswer | null, textConsentMobile: c.textConsentMobile },
+          {
+            textConsent: c.textConsent as TextConsentAnswer | null,
+            textConsentMobile: c.textConsentMobile,
+            textConsentScope: c.textConsentScope,
+          },
         ])
       );
 
@@ -260,7 +264,7 @@ export default function AdministratorDriversPage() {
             ? {
                 ...d,
                 textConsent: consent,
-                storedConsent: { textConsent: consent, textConsentMobile: mobile?.international ?? '' },
+                storedConsent: { textConsent: consent, textConsentMobile: mobile?.international ?? '', textConsentScope: TEXT_CONSENT_SCOPE },
               }
             : d
         )
@@ -567,7 +571,7 @@ export default function AdministratorDriversPage() {
                   </p>
                 )}
                 <div className={styles.form}>
-                  <span className={styles.sectionHeading}>Texts about Routes</span>
+                  <span className={styles.sectionHeading}>Texts about Routes and payouts</span>
                   <div className={styles.formRow}>
                     <Badge tone={TEXT_CONSENT_TONE[selected.textConsent]} dot>
                       {TEXT_CONSENT_LABEL[selected.textConsent]}

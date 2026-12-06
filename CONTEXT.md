@@ -177,7 +177,7 @@ A temporary switch that gradually rolls out one customer portal feature, Custome
 _Avoid_: Toggle, entitlement, plan feature (a flag is never a permanent difference between Customers)
 
 **Payout**:
-An amount an administrator raises for one Operator for one Customer's billing period, as that Operator's share of what the Customer was billed. It is **Pending** until the administrator marks it **Paid**. An Operator sees only their own Payouts. A Payout imported from history is for a single Route, and its period is that one day, the Route's completion date. For summaries a Payout belongs to the month and year of its period's end date; one with no period yet falls back to when it was raised, and is shown as estimated.
+An amount an administrator raises for one Operator for one Customer's billing period, as that Operator's share of what the Customer was billed. It is **Pending** until the administrator marks it **Paid**. An Operator sees only their own Payouts. Raising a Payout for an Operator, Customer and exact period that already has one is refused, whatever its status, and shown as **already raised**; a different or overlapping period is a different Payout. A Payout imported from history is for a single Route, and its period is that one day, the Route's completion date. For summaries a Payout belongs to the month and year of its period's end date; one with no period yet falls back to when it was raised, and is shown as estimated.
 _Avoid_: Driver payment, wage, commission
 
 **Payout Notice**:

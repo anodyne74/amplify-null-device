@@ -12,9 +12,12 @@ import { Tag } from '@/app/components/ui/core/Tag';
 import { Field } from '@/app/components/ui/forms/Field';
 import { Input } from '@/app/components/ui/forms/Input';
 import { Select } from '@/app/components/ui/forms/Select';
+import { Checkbox } from '@/app/components/ui/forms/Checkbox';
 import { DataTable, type DataColumn } from '@/app/components/ui/data/DataTable';
+import type { PayoutNoticeResult } from '@/lib/notifyOperatorOutcome';
 import { listOperatorPayouts } from '@/lib/queries/ListOperatorPayouts';
-import { createOperatorPayout } from '@/lib/queries/CreateOperatorPayout';
+import { createOperatorPayout, PayoutAlreadyRaisedError } from '@/lib/queries/CreateOperatorPayout';
+import { alreadyRaisedOperators } from '@/lib/payoutKey';
 import { updateOperatorPayout } from '@/lib/queries/UpdateOperatorPayout';
 import { computeDriverSplit, type DriverSplitResult } from '@/lib/driverSplit';
 import type { Customer, OperatorPayout, OperatorPayoutStatus } from '@/amplify/types';
@@ -64,6 +67,10 @@ export default function AdministratorPayoutsPage() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [creatingPayouts, setCreatingPayouts] = useState(false);
+  const [raisedOperators, setRaisedOperators] = useState<Set<string>>(new Set());
+  // Payout Notice (CONTEXT.md, ADR 0017): on unless the administrator switches it off for this batch.
+  const [textOperators, setTextOperators] = useState(true);
+  const [notice, setNotice] = useState<{ lines: { key: string; text: string }[]; failed: boolean } | null>(null);
 
   const fetchPayouts = async () => {
     try {
@@ -98,7 +105,17 @@ export default function AdministratorPayoutsPage() {
 
   const customerName = (id: string) => customers.find((c) => c.id === id)?.name ?? id.slice(0, 8);
 
+  const toCreate = preview ? preview.byOperator.filter((o) => o.driverShare > 0 && !raisedOperators.has(o.operatorSub)).length : 0;
+
   const filteredPayouts = payouts.filter((p) => statusFilter === 'all' || p.status === statusFilter);
+
+  /** The Operators who already have a Payout for the chosen Customer and period, read fresh. */
+  const raisedFor = async () =>
+    alreadyRaisedOperators((await listOperatorPayouts()) as unknown as OperatorPayout[], {
+      customerId: createCustomerId,
+      periodStartDate: periodStart,
+      periodEndDate: periodEnd,
+    });
 
   const handlePreview = async () => {
     if (!createCustomerId) return;
@@ -133,17 +150,38 @@ export default function AdministratorPayoutsPage() {
       setPreviewError('No completed routes for that customer in this period.');
     }
 
+    // Mark who already has this exact Payout (#772); a preview that can't tell would mislead.
+    try {
+      setRaisedOperators(await raisedFor());
+    } catch {
+      setPreviewError('Could not check for existing payouts.');
+      setPreviewLoading(false);
+      return;
+    }
+
     setPreview(result);
     setPreviewLoading(false);
   };
 
   const handleCreatePayouts = async () => {
     if (!preview) return;
-    const payableOperators = preview.byOperator.filter((o) => o.driverShare > 0);
-    if (payableOperators.length === 0) return;
+    const owed = preview.byOperator.filter((o) => o.driverShare > 0);
+    if (owed.length === 0) return;
 
     setCreatingPayouts(true);
     setPreviewError(null);
+
+    // Check again just before writing: another administrator may have raised some since the preview.
+    let raised: Set<string>;
+    try {
+      raised = await raisedFor();
+    } catch {
+      setPreviewError('Could not check for existing payouts.');
+      setCreatingPayouts(false);
+      return;
+    }
+    const payableOperators = owed.filter((o) => !raised.has(o.operatorSub));
+    let alreadyRaised = owed.length - payableOperators.length;
 
     const results = await Promise.allSettled(
       payableOperators.map((o) =>
@@ -158,8 +196,35 @@ export default function AdministratorPayoutsPage() {
       )
     );
 
-    if (results.some((r) => r.status === 'rejected')) {
+    // A Payout raised in the same moment by someone else is skipped, not a failure.
+    const lostRace = results.filter((r) => r.status === 'rejected' && r.reason instanceof PayoutAlreadyRaisedError).length;
+    alreadyRaised += lostRace;
+    if (results.filter((r) => r.status === 'rejected').length > lostRace) {
       setPreviewError('Some payouts could not be created.');
+    }
+
+    // Only Payouts this step just created are texted, so imports and old Payouts never are.
+    const createdIds = results.flatMap((r) => (r.status === 'fulfilled' && r.value?.id ? [r.value.id] : []));
+    const skippedLines =
+      alreadyRaised > 0
+        ? [{ key: 'raised', text: `${alreadyRaised} ${alreadyRaised === 1 ? 'payout was' : 'payouts were'} already raised and skipped.` }]
+        : [];
+    setNotice(skippedLines.length ? { lines: skippedLines, failed: false } : null);
+    if (textOperators && createdIds.length > 0) {
+      try {
+        const { results: outcomes } = await callApi<{ results: PayoutNoticeResult[] }>('/api/admin/send-payout-notices', {
+          payoutIds: createdIds,
+        });
+        setNotice({
+          lines: [...skippedLines, ...outcomes.map((o) => {
+            const who = o.operatorSub ? operatorLabel(o.operatorSub, driverNamesBySub.get(o.operatorSub)) : 'Payout';
+            return { key: o.payoutId, text: o.status === 'sent' ? `${who}: texted ${o.to}` : `${who}: ${o.reason}` };
+          })],
+          failed: outcomes.some((o) => o.status !== 'sent'),
+        });
+      } catch {
+        setNotice({ lines: [...skippedLines, { key: 'error', text: 'The payouts were created, but the texts could not be sent.' }], failed: true });
+      }
     }
 
     await fetchPayouts();
@@ -288,18 +353,38 @@ export default function AdministratorPayoutsPage() {
                       {operatorLabel(o.operatorSub, driverNamesBySub.get(o.operatorSub) || o.operatorName)}
                     </span>
                     <span className={styles.previewRowMeta}>{o.stopCount} stops · {formatMoney(o.billedAmount)} billed</span>
-                    <span className={styles.previewRowAmount}>{formatMoney(o.driverShare)}</span>
+                    {raisedOperators.has(o.operatorSub) ? (
+                      <Badge tone="neutral" dot>Already raised</Badge>
+                    ) : (
+                      <span className={styles.previewRowAmount}>{formatMoney(o.driverShare)}</span>
+                    )}
                   </div>
                 ))}
-                <div className={styles.createActions}>
-                  <Button type="button" loading={creatingPayouts} disabled={creatingPayouts} onClick={() => void handleCreatePayouts()}>
-                    {creatingPayouts ? 'Creating…' : `Create ${preview.byOperator.filter((o) => o.driverShare > 0).length} payout(s)`}
-                  </Button>
-                </div>
+                {toCreate > 0 && (
+                  <div className={styles.createActions}>
+                    <Checkbox
+                      label="Text operators"
+                      description="Tell each operator a payout is ready. No amount is sent."
+                      checked={textOperators}
+                      onChange={(e) => setTextOperators(e.target.checked)}
+                    />
+                    <Button type="button" loading={creatingPayouts} disabled={creatingPayouts} onClick={() => void handleCreatePayouts()}>
+                      {creatingPayouts ? 'Creating…' : `Create ${toCreate} payout(s)`}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </div>
         </Card>
+
+        {notice && (
+          <div className={notice.failed ? styles.errorBanner : styles.noticeBanner} role="status">
+            {notice.lines.map((line) => (
+              <p key={line.key}>{line.text}</p>
+            ))}
+          </div>
+        )}
 
         <div className={styles.filters}>
           <Tag selected={statusFilter === 'all'} onClick={() => setStatusFilter('all')}>All</Tag>

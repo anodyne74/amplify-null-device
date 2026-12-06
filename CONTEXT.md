@@ -13,7 +13,7 @@ An administrator's deliberate action telling a Route's assigned Operator about t
 _Avoid_: Alert, dispatch, job-assigned email
 
 **Text Consent**:
-An Operator's yes or no to being texted by Notify Operator. It starts as not yet asked for every Operator, including those with a mobile number already on file, and counts as no until they answer. They are asked once, when they next sign in, and dismissing the question is a no; they can change their answer in their own settings. It covers Notify Operator texts only; email is unaffected. An administrator can turn it off for an Operator at any time, and can turn it on only by recording that the Operator agreed to them directly. It belongs to the mobile number it was given for: replacing the number with a different one, or removing it, takes the Operator back to not yet asked. Every change is in the audit log with who made it.
+An Operator's yes or no to being texted by NullDevice about their own work: Notify Operator texts and Payout texts. It starts as not yet asked for every Operator, including those with a mobile number already on file, and counts as no until they answer. They are asked once, when they next sign in, and dismissing the question is a no; they can change their answer in their own settings. It covers texts about their own work only; email is unaffected. An administrator can turn it off for an Operator at any time, and can turn it on only by recording that the Operator agreed to them directly. It belongs to the mobile number it was given for: replacing the number with a different one, or removing it, takes the Operator back to not yet asked. Every change is in the audit log with who made it.
 _Avoid_: Opt-in flag, subscription, SMS permission
 
 **Route Link**:
@@ -177,8 +177,12 @@ A temporary switch that gradually rolls out one customer portal feature, Custome
 _Avoid_: Toggle, entitlement, plan feature (a flag is never a permanent difference between Customers)
 
 **Payout**:
-An amount an administrator raises for one Operator for one Customer's billing period, as that Operator's share of what the Customer was billed. It is **Pending** until the administrator marks it **Paid**. An Operator sees only their own Payouts. A Payout imported from history is for a single Route, and its period is that one day, the Route's completion date. For summaries a Payout belongs to the month and year of its period's end date; one with no period yet falls back to when it was raised, and is shown as estimated.
+An amount an administrator raises for one Operator for one Customer's billing period, as that Operator's share of what the Customer was billed. It is **Pending** until the administrator marks it **Paid**. An Operator sees only their own Payouts. Raising a Payout for an Operator, Customer and exact period that already has one is refused, whatever its status, and shown as **already raised**; a different or overlapping period is a different Payout. A Payout imported from history is for a single Route, and its period is that one day, the Route's completion date. For summaries a Payout belongs to the month and year of its period's end date; one with no period yet falls back to when it was raised, and is shown as estimated.
 _Avoid_: Driver payment, wage, commission
+
+**Payout Notice**:
+The text an administrator sends the Operators of a batch of Payouts as they are raised: one per Payout, naming the Customer and the period but never the amount, to each Operator who has a mobile number and Text Consent. The administrator chooses it when raising the Payouts, and it is on unless they switch it off. It is never sent for a Payout imported from history, and there is no email. Every attempt is in the audit log, including those skipped for want of consent or a mobile number, and the administrator sees each Operator's outcome. A text that fails never stops the Payout being raised.
+_Avoid_: Payout alert, remittance, payment advice
 
 **Outstanding**:
 The total of an Operator's Pending Payouts: raised for them but not yet marked Paid. Work not yet raised as a Payout is not Outstanding.

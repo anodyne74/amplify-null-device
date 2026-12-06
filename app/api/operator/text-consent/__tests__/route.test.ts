@@ -1,3 +1,4 @@
+import { TEXT_CONSENT_SCOPE } from '@/lib/textConsent';
 jest.mock('next/server', () => ({
   NextResponse: {
     json: (body: unknown, init?: { status?: number }) => ({
@@ -67,7 +68,7 @@ describe('operator text-consent API', () => {
     const res = await POST(makeRequest({ consent: 'yes' }));
     expect(res.status).toBe(200);
     expect(consentCreateMock).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'op-1', operatorSub: 'op-1', textConsent: 'yes', textConsentMobile: '+61412345678',
+      id: 'op-1', operatorSub: 'op-1', textConsent: 'yes', textConsentMobile: '+61412345678', textConsentScope: TEXT_CONSENT_SCOPE,
     }));
     const [entry] = auditEntries();
     expect(entry).toMatchObject({
@@ -78,11 +79,21 @@ describe('operator text-consent API', () => {
   });
 
   it('updates an existing row rather than creating another', async () => {
-    consentGetMock.mockResolvedValue({ data: { id: 'op-1', textConsent: 'yes', textConsentMobile: '+61412345678' } });
+    consentGetMock.mockResolvedValue({
+      data: { id: 'op-1', textConsent: 'yes', textConsentMobile: '+61412345678', textConsentScope: TEXT_CONSENT_SCOPE },
+    });
     await POST(makeRequest({ consent: 'no' }));
     expect(consentUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'op-1', textConsent: 'no' }));
     expect(consentCreateMock).not.toHaveBeenCalled();
     expect(auditEntries()[0].details).toMatchObject({ previous: 'yes', next: 'no' });
+  });
+
+  it('treats an answer recorded before payouts were covered as not yet asked, and records the new one under the new scope', async () => {
+    consentGetMock.mockResolvedValue({ data: { id: 'op-1', textConsent: 'yes', textConsentMobile: '+61412345678' } });
+    const res = await POST(makeRequest({ consent: 'yes' }));
+    expect(res.status).toBe(200);
+    expect(consentUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'op-1', textConsent: 'yes', textConsentScope: TEXT_CONSENT_SCOPE }));
+    expect(auditEntries()[0].details).toMatchObject({ previous: 'unset', next: 'yes' });
   });
 
   it('refuses an Operator changing someone else\'s', async () => {
@@ -123,7 +134,10 @@ describe('operator text-consent API', () => {
     auditCreateMock.mockResolvedValue({ errors: [{ message: 'boom' }] });
     const res = await POST(makeRequest({ consent: 'yes' }));
     expect(res.status).toBe(500);
-    expect(consentUpdateMock).toHaveBeenLastCalledWith({ id: 'op-1', textConsent: 'no', textConsentAt: 't0', textConsentMobile: '+61412345678' });
+    // The row had no scope: putting it back must not leave the new scope on it.
+    expect(consentUpdateMock).toHaveBeenLastCalledWith({
+      id: 'op-1', textConsent: 'no', textConsentAt: 't0', textConsentMobile: '+61412345678', textConsentScope: null,
+    });
   });
 
   it('removes the new row when its audit entry cannot be written', async () => {

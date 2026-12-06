@@ -1,3 +1,4 @@
+import { TEXT_CONSENT_SCOPE } from '@/lib/textConsent';
 jest.mock('next/server', () => ({
   NextResponse: {
     json: (body: unknown, init?: { status?: number }) => ({
@@ -105,7 +106,7 @@ describe('send job-assigned email API', () => {
     customerGetMock.mockResolvedValue({ data: { id: 'cust-1', name: 'Beltline Group' }, errors: undefined });
     sesSendMock.mockResolvedValue({ MessageId: 'ses-message-id-1' });
     operatorGetMock.mockResolvedValue({ data: { id: 'sub-operator-1', phone: '0412 345 678' } });
-    consentGetMock.mockResolvedValue({ data: { id: 'sub-operator-1', textConsent: 'yes', textConsentMobile: '+61412345678' } });
+    consentGetMock.mockResolvedValue({ data: { id: 'sub-operator-1', textConsent: 'yes', textConsentMobile: '+61412345678', textConsentScope: TEXT_CONSENT_SCOPE } });
     smsSendMock.mockResolvedValue({ MessageId: 'sms-message-id-1' });
     ensureCodeMock.mockResolvedValue('k7q2m9');
     auditCreateMock.mockResolvedValue({ errors: undefined });
@@ -279,8 +280,9 @@ describe('send job-assigned email API', () => {
 
   it.each([
     ['never answered', { data: null }],
-    ['said no', { data: { id: 'sub-operator-1', textConsent: 'no', textConsentMobile: '+61412345678' } }],
-    ['said yes for a different mobile', { data: { id: 'sub-operator-1', textConsent: 'yes', textConsentMobile: '+61499999999' } }],
+    ['said no', { data: { id: 'sub-operator-1', textConsent: 'no', textConsentMobile: '+61412345678', textConsentScope: TEXT_CONSENT_SCOPE } }],
+    ['said yes before the question covered payouts', { data: { id: 'sub-operator-1', textConsent: 'yes', textConsentMobile: '+61412345678' } }],
+    ['said yes for a different mobile', { data: { id: 'sub-operator-1', textConsent: 'yes', textConsentMobile: '+61499999999', textConsentScope: TEXT_CONSENT_SCOPE } }],
   ])('emails but skips the text when the Operator %s', async (_label, consent) => {
     consentGetMock.mockResolvedValue(consent);
 

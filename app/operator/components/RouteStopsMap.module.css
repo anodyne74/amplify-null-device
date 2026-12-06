@@ -37,6 +37,11 @@
 .stopMarkerIcon {
   background: transparent;
   border: 0;
+  /* Leaflet sizes this box to the 44px tap target (lib/stopMarkerIcon.ts); the
+     34px numbered circle stays centred in it. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .stopMarker {

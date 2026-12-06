@@ -7,6 +7,9 @@ export type ChannelResult =
   | { status: 'sent'; to: string }
   | { status: 'skipped' | 'failed'; reason: string };
 
+/** What one Payout Notice did for one Payout (CONTEXT.md, ADR 0017). */
+export type PayoutNoticeResult = { payoutId: string; operatorSub: string | null } & ChannelResult;
+
 /** Why no text went to an Operator who has no mobile -- the one expected skip. */
 export const NO_MOBILE_REASON = 'Text not sent: the Operator has no mobile number';
 

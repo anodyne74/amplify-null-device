@@ -51,6 +51,7 @@ export function useTextConsent(operatorId: string | undefined): TextConsent {
       phone: operator.data.phone,
       textConsent: consent.data?.textConsent as TextConsentAnswer | null | undefined,
       textConsentMobile: consent.data?.textConsentMobile,
+      textConsentScope: consent.data?.textConsentScope,
     } satisfies TextConsentRecord;
   }, []);
 

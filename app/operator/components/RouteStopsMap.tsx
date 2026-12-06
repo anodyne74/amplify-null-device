@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Circle as LeafletCircle, CircleMarker as LeafletCircleMarker, Map as LeafletMap } from 'leaflet';
 import type { Stop } from '@/amplify/types';
+import { stopMarkerIconBox } from '@/lib/stopMarkerIcon';
 import { locationPrecisionIndicator } from '@/lib/locationPrecision';
 import { getMapTheme, type MapTheme } from '@/lib/mapThemes';
 import { stopProgress, type ExecutionPhase } from '@/lib/stopProgress';
@@ -268,8 +269,7 @@ export function RouteStopsMap({
           icon: L.divIcon({
             className: styles.stopMarkerIcon,
             html: `<span class="${markerClasses}"><span class="${styles.stopMarkerLabel}">${String(stop.sequence ?? '?')}</span></span>`,
-            iconSize: [36, 36],
-            iconAnchor: [18, 18],
+            ...stopMarkerIconBox(),
           }),
           keyboard: true,
         }).addTo(map);

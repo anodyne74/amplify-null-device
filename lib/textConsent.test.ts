@@ -1,7 +1,8 @@
-import { effectiveTextConsent, planTextConsentChange, shouldAskTextConsent, textConsentToggle, NO_CONSENT_REASON } from './textConsent';
+import { effectiveTextConsent, planTextConsentChange, shouldAskTextConsent, textConsentToggle, NO_CONSENT_REASON, TEXT_CONSENT_SCOPE } from './textConsent';
 
 const NOW = '2026-11-13T01:00:00.000Z';
 const base = { id: 'op-1', phone: '+61412345678' };
+const asked = { textConsentScope: TEXT_CONSENT_SCOPE, textConsentMobile: '+61412345678' };
 
 describe('effectiveTextConsent', () => {
   it('is unset for an Operator who has never answered', () => {
@@ -9,17 +10,23 @@ describe('effectiveTextConsent', () => {
   });
 
   it('is the stored answer while the mobile is the one it was given for', () => {
-    expect(effectiveTextConsent({ ...base, textConsent: 'yes', textConsentMobile: '+61412345678' })).toBe('yes');
-    expect(effectiveTextConsent({ ...base, textConsent: 'no', textConsentMobile: '+61412345678' })).toBe('no');
+    expect(effectiveTextConsent({ ...base, textConsent: 'yes', ...asked })).toBe('yes');
+    expect(effectiveTextConsent({ ...base, textConsent: 'no', ...asked })).toBe('no');
   });
 
   it('ignores how the number is written', () => {
-    expect(effectiveTextConsent({ id: 'op-1', phone: '0412 345 678', textConsent: 'yes', textConsentMobile: '+61412345678' })).toBe('yes');
+    expect(effectiveTextConsent({ id: 'op-1', phone: '0412 345 678', textConsent: 'yes', ...asked })).toBe('yes');
   });
 
   it('goes back to unset when the mobile is replaced or removed', () => {
     expect(effectiveTextConsent({ ...base, phone: '0499 999 999', textConsent: 'yes', textConsentMobile: '+61412345678' })).toBe('unset');
-    expect(effectiveTextConsent({ ...base, phone: null, textConsent: 'no', textConsentMobile: '+61412345678' })).toBe('unset');
+    expect(effectiveTextConsent({ ...base, phone: null, textConsent: 'no', ...asked })).toBe('unset');
+  });
+
+  it('is unset for an answer given before the question covered payouts', () => {
+    // Rows written under ADR 0016 have no scope: the Operator said yes to Route texts only (ADR 0017).
+    expect(effectiveTextConsent({ ...base, textConsent: 'yes', textConsentMobile: '+61412345678' })).toBe('unset');
+    expect(effectiveTextConsent({ ...base, textConsent: 'no', textConsentMobile: '+61412345678', textConsentScope: 'routes' })).toBe('unset');
   });
 
   it('treats an answer with no recorded mobile as unset', () => {
@@ -35,7 +42,7 @@ describe('planTextConsentChange', () => {
     const plan = planTextConsentChange({ caller: operator(true), operator: base, consent: 'yes', now: NOW });
     expect(plan).toEqual({
       ok: true,
-      next: { textConsent: 'yes', textConsentAt: NOW, textConsentMobile: '+61412345678' },
+      next: { textConsent: 'yes', textConsentAt: NOW, ...asked },
       details: { previous: 'unset', next: 'yes', by: 'operator' },
     });
   });
@@ -48,7 +55,7 @@ describe('planTextConsentChange', () => {
 
   it('lets an administrator turn it off without a record', () => {
     const plan = planTextConsentChange({
-      caller: admin, operator: { ...base, textConsent: 'yes', textConsentMobile: '+61412345678' }, consent: 'no', now: NOW,
+      caller: admin, operator: { ...base, textConsent: 'yes', ...asked }, consent: 'no', now: NOW,
     });
     expect(plan).toMatchObject({ ok: true, details: { previous: 'yes', next: 'no', by: 'administrator' } });
   });
@@ -75,9 +82,22 @@ describe('planTextConsentChange', () => {
     });
   });
 
+  it('keeps an answer given before payouts were covered in the details, so re-answering does not lose it', () => {
+    const plan = planTextConsentChange({
+      caller: operator(true), operator: { ...base, textConsent: 'yes', textConsentMobile: '+61412345678' }, consent: 'no', now: NOW,
+    });
+    expect(plan).toMatchObject({ ok: true, details: { previous: 'unset', earlierAnswer: 'yes', next: 'no' } });
+  });
+
+  it('adds no earlier answer when the current one was given to the current question', () => {
+    const plan = planTextConsentChange({ caller: operator(true), operator: { ...base, textConsent: 'yes', ...asked }, consent: 'no', now: NOW });
+    expect(plan).toMatchObject({ ok: true, details: { previous: 'yes' } });
+    expect(plan.ok && plan.details).not.toHaveProperty('earlierAnswer');
+  });
+
   it('reports the previous answer as unset after the mobile changed', () => {
     const plan = planTextConsentChange({
-      caller: operator(true), operator: { id: 'op-1', phone: '0499 999 999', textConsent: 'yes', textConsentMobile: '+61412345678' }, consent: 'yes', now: NOW,
+      caller: operator(true), operator: { id: 'op-1', phone: '0499 999 999', textConsent: 'yes', ...asked }, consent: 'yes', now: NOW,
     });
     expect(plan).toMatchObject({ ok: true, details: { previous: 'unset' }, next: { textConsentMobile: '+61499999999' } });
   });
@@ -89,12 +109,12 @@ describe('shouldAskTextConsent', () => {
   });
 
   it('asks again when the number changed since the answer', () => {
-    expect(shouldAskTextConsent({ ...base, phone: '0499 999 999', textConsent: 'yes', textConsentMobile: '+61412345678' })).toBe(true);
+    expect(shouldAskTextConsent({ ...base, phone: '0499 999 999', textConsent: 'yes', ...asked })).toBe(true);
   });
 
   it('never asks an Operator who has answered, yes or no', () => {
-    expect(shouldAskTextConsent({ ...base, textConsent: 'yes', textConsentMobile: '+61412345678' })).toBe(false);
-    expect(shouldAskTextConsent({ ...base, textConsent: 'no', textConsentMobile: '+61412345678' })).toBe(false);
+    expect(shouldAskTextConsent({ ...base, textConsent: 'yes', ...asked })).toBe(false);
+    expect(shouldAskTextConsent({ ...base, textConsent: 'no', ...asked })).toBe(false);
   });
 
   it('does not ask an Operator with no Australian mobile, who cannot be texted', () => {

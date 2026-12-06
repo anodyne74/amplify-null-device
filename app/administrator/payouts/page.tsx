@@ -12,7 +12,9 @@ import { Tag } from '@/app/components/ui/core/Tag';
 import { Field } from '@/app/components/ui/forms/Field';
 import { Input } from '@/app/components/ui/forms/Input';
 import { Select } from '@/app/components/ui/forms/Select';
+import { Checkbox } from '@/app/components/ui/forms/Checkbox';
 import { DataTable, type DataColumn } from '@/app/components/ui/data/DataTable';
+import type { PayoutNoticeResult } from '@/lib/notifyOperatorOutcome';
 import { listOperatorPayouts } from '@/lib/queries/ListOperatorPayouts';
 import { createOperatorPayout } from '@/lib/queries/CreateOperatorPayout';
 import { updateOperatorPayout } from '@/lib/queries/UpdateOperatorPayout';
@@ -64,6 +66,9 @@ export default function AdministratorPayoutsPage() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [creatingPayouts, setCreatingPayouts] = useState(false);
+  // Payout Notice (CONTEXT.md, ADR 0017): on unless the administrator switches it off for this batch.
+  const [textOperators, setTextOperators] = useState(true);
+  const [notice, setNotice] = useState<{ lines: { key: string; text: string }[]; failed: boolean } | null>(null);
 
   const fetchPayouts = async () => {
     try {
@@ -160,6 +165,26 @@ export default function AdministratorPayoutsPage() {
 
     if (results.some((r) => r.status === 'rejected')) {
       setPreviewError('Some payouts could not be created.');
+    }
+
+    // Only Payouts this step just created are texted, so imports and old Payouts never are.
+    const createdIds = results.flatMap((r) => (r.status === 'fulfilled' && r.value?.id ? [r.value.id] : []));
+    setNotice(null);
+    if (textOperators && createdIds.length > 0) {
+      try {
+        const { results: outcomes } = await callApi<{ results: PayoutNoticeResult[] }>('/api/admin/send-payout-notices', {
+          payoutIds: createdIds,
+        });
+        setNotice({
+          lines: outcomes.map((o) => {
+            const who = o.operatorSub ? operatorLabel(o.operatorSub, driverNamesBySub.get(o.operatorSub)) : 'Payout';
+            return { key: o.payoutId, text: o.status === 'sent' ? `${who}: texted ${o.to}` : `${who}: ${o.reason}` };
+          }),
+          failed: outcomes.some((o) => o.status !== 'sent'),
+        });
+      } catch {
+        setNotice({ lines: [{ key: 'error', text: 'The payouts were created, but the texts could not be sent.' }], failed: true });
+      }
     }
 
     await fetchPayouts();
@@ -292,6 +317,12 @@ export default function AdministratorPayoutsPage() {
                   </div>
                 ))}
                 <div className={styles.createActions}>
+                  <Checkbox
+                    label="Text operators"
+                    description="Tell each operator a payout is ready. No amount is sent."
+                    checked={textOperators}
+                    onChange={(e) => setTextOperators(e.target.checked)}
+                  />
                   <Button type="button" loading={creatingPayouts} disabled={creatingPayouts} onClick={() => void handleCreatePayouts()}>
                     {creatingPayouts ? 'Creating…' : `Create ${preview.byOperator.filter((o) => o.driverShare > 0).length} payout(s)`}
                   </Button>
@@ -300,6 +331,14 @@ export default function AdministratorPayoutsPage() {
             )}
           </div>
         </Card>
+
+        {notice && (
+          <div className={notice.failed ? styles.errorBanner : styles.noticeBanner} role="status">
+            {notice.lines.map((line) => (
+              <p key={line.key}>{line.text}</p>
+            ))}
+          </div>
+        )}
 
         <div className={styles.filters}>
           <Tag selected={statusFilter === 'all'} onClick={() => setStatusFilter('all')}>All</Tag>

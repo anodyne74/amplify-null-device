@@ -27,7 +27,7 @@ export function textDate(scheduledDate: string | null | undefined): string {
 }
 
 /** Characters outside the basic SMS alphabet, swapped for their nearest plain ones or dropped. */
-function plainSmsText(value: string): string {
+export function plainSmsText(value: string): string {
   return [...value
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')

@@ -64,7 +64,20 @@
 }
 
 .createActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
   padding-top: var(--space-2);
+}
+
+.noticeBanner {
+  padding: var(--space-4);
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  border: var(--border-hairline) solid var(--status-success-fg);
 }
 
 .filters {

@@ -136,6 +136,69 @@ describe('Administrator Payouts page', () => {
     });
   });
 
+  describe('Payout Notice', () => {
+    const noticeCalls = () => (callApi as jest.Mock).mock.calls.filter(([path]) => path === '/api/admin/send-payout-notices');
+
+    const preview = async () => {
+      render(<AdministratorPayoutsPage />);
+      await waitFor(() => expect(screen.getByRole('button', { name: /preview split/i })).not.toBeDisabled());
+      fireEvent.click(screen.getByRole('button', { name: /preview split/i }));
+      await screen.findByRole('button', { name: /create 1 payout/i });
+    };
+
+    it('offers to text the Operators, on by default', async () => {
+      await preview();
+      expect(screen.getByRole('checkbox', { name: /text operators/i })).toBeChecked();
+    });
+
+    it('texts the Operators of the Payouts it created and says how each went', async () => {
+      (callApi as jest.Mock).mockResolvedValue({
+        results: [{ payoutId: 'payout-new', operatorSub: 'op-1', status: 'sent', to: '0412 345 678' }],
+      });
+      await preview();
+      fireEvent.click(screen.getByRole('button', { name: /create 1 payout/i }));
+
+      await waitFor(() => expect(callApi).toHaveBeenCalledWith('/api/admin/send-payout-notices', { payoutIds: ['payout-new'] }));
+      expect(await screen.findByText(/texted 0412 345 678/i)).toBeInTheDocument();
+    });
+
+    it('sends nothing when switched off', async () => {
+      await preview();
+      fireEvent.click(screen.getByRole('checkbox', { name: /text operators/i }));
+      fireEvent.click(screen.getByRole('button', { name: /create 1 payout/i }));
+
+      await waitFor(() => expect(createOperatorPayout).toHaveBeenCalled());
+      expect(noticeCalls()).toEqual([]);
+    });
+
+    it('says why an Operator was not texted', async () => {
+      (callApi as jest.Mock).mockResolvedValue({
+        results: [{ payoutId: 'payout-new', operatorSub: 'op-1', status: 'skipped', reason: "Text not sent: the Operator hasn't agreed to texts" }],
+      });
+      await preview();
+      fireEvent.click(screen.getByRole('button', { name: /create 1 payout/i }));
+      expect(await screen.findByText(/hasn't agreed to texts/i)).toBeInTheDocument();
+    });
+
+    it('keeps the Payouts and says so when the texts cannot be sent at all', async () => {
+      (callApi as jest.Mock).mockRejectedValue(new Error('Internal server error'));
+      await preview();
+      fireEvent.click(screen.getByRole('button', { name: /create 1 payout/i }));
+
+      expect(await screen.findByText(/payouts were created, but the texts could not be sent/i)).toBeInTheDocument();
+      expect(listOperatorPayouts).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not text for a Payout that could not be created', async () => {
+      (createOperatorPayout as jest.Mock).mockRejectedValue(new Error('nope'));
+      await preview();
+      fireEvent.click(screen.getByRole('button', { name: /create 1 payout/i }));
+
+      await screen.findByText(/some payouts could not be created/i);
+      expect(noticeCalls()).toEqual([]);
+    });
+  });
+
   it('marks a pending payout as paid', async () => {
     render(<AdministratorPayoutsPage />);
 

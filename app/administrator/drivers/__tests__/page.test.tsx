@@ -1,3 +1,4 @@
+import { TEXT_CONSENT_SCOPE } from '@/lib/textConsent';
 import '@testing-library/jest-dom';
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -88,7 +89,7 @@ describe('Administrator Operators page', () => {
     ]);
 
     (listOperatorTextConsents as jest.Mock).mockResolvedValue([
-      { id: 'sub-1', textConsent: 'yes', textConsentMobile: '+61412345678' },
+      { id: 'sub-1', textConsent: 'yes', textConsentMobile: '+61412345678', textConsentScope: TEXT_CONSENT_SCOPE },
     ]);
     (updateOperator as jest.Mock).mockResolvedValue({ id: 'sub-1' });
     (listAllRoutes as jest.Mock).mockResolvedValue([]);
@@ -349,8 +350,8 @@ describe('Administrator Operators page', () => {
         { id: 'sub-2', name: 'Amir Driver', phone: '+61411111111', status: 'active', assignedCustomerIds: [] },
       ]);
       (listOperatorTextConsents as jest.Mock).mockResolvedValue([
-        { id: 'sub-1', textConsent: 'yes', textConsentMobile: '+61412345678' },
-        { id: 'sub-2', textConsent: 'no', textConsentMobile: '+61411111111' },
+        { id: 'sub-1', textConsent: 'yes', textConsentMobile: '+61412345678', textConsentScope: TEXT_CONSENT_SCOPE },
+        { id: 'sub-2', textConsent: 'no', textConsentMobile: '+61411111111', textConsentScope: TEXT_CONSENT_SCOPE },
       ]);
       (callApi as jest.Mock).mockImplementation(async () => ({
         users: [...operatorUsers.users, { id: 'sub-3', name: 'Zed Driver', email: 'zed@nulldevice.dev' }],
@@ -365,7 +366,7 @@ describe('Administrator Operators page', () => {
 
     it('shows not yet asked when the stored answer was given for a different number', async () => {
       (listOperatorTextConsents as jest.Mock).mockResolvedValue([
-        { id: 'sub-1', textConsent: 'yes', textConsentMobile: '+61499999999' },
+        { id: 'sub-1', textConsent: 'yes', textConsentMobile: '+61499999999', textConsentScope: TEXT_CONSENT_SCOPE },
       ]);
       await open('Jane Driver');
       const jane = screen.getAllByRole('row').find((r) => r.textContent?.includes('Jane Driver'));

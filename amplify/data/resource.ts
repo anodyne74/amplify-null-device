@@ -202,7 +202,8 @@ export const schema = a.schema({
    * group that holds the model-level update, and the Operator model lets every Operator update
    * every Operator. Clients can only read: app/api/operator/text-consent (IAM) is the only writer,
    * checks who is asking and audits each change. The answer stands only while the Operator's
-   * `phone` is `textConsentMobile` -- read it through effectiveTextConsent() (lib/textConsent.ts).
+   * `phone` is `textConsentMobile` and its `textConsentScope` is current -- read it through
+   * effectiveTextConsent() (lib/textConsent.ts).
    * Authorization: an Operator reads their own, administrators read all.
    */
   OperatorTextConsent: a
@@ -211,6 +212,9 @@ export const schema = a.schema({
       textConsent: a.enum(['yes', 'no']),
       textConsentAt: a.datetime(),
       textConsentMobile: a.string(),
+      // Which question the answer was given to (TEXT_CONSENT_SCOPE, ADR 0017). A row without the
+      // current one is read as not yet asked, so widening the question needs no rewrite of old rows.
+      textConsentScope: a.string(),
     })
     .authorization((allow) => [
       allow.ownerDefinedIn('operatorSub').identityClaim('sub').to(['read']),

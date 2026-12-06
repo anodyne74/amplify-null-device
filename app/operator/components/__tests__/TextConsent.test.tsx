@@ -1,3 +1,4 @@
+import { TEXT_CONSENT_SCOPE } from '@/lib/textConsent';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TextConsentPrompt } from '../TextConsentPrompt';
 import { TextConsentSetting } from '../TextConsentSetting';
@@ -16,7 +17,7 @@ jest.mock('@/lib/use-user-groups', () => ({ useCurrentUserId: () => 'op-1' }));
 
 const MOBILE = '+61412345678';
 
-function given(phone: string | null, consent?: { textConsent: 'yes' | 'no'; textConsentMobile: string }) {
+function given(phone: string | null, consent?: { textConsent: 'yes' | 'no'; textConsentMobile: string; textConsentScope?: string }) {
   operatorGet.mockResolvedValue({ data: { id: 'op-1', phone }, errors: undefined });
   consentGet.mockResolvedValue({ data: consent ? { id: 'op-1', ...consent } : null, errors: undefined });
 }
@@ -30,14 +31,20 @@ describe('TextConsentPrompt', () => {
   it('asks an Operator with a mobile who has not answered', async () => {
     given(MOBILE);
     render(<TextConsentPrompt userId="op-1" />);
-    expect(await screen.findByText('May we text you about your Routes?')).toBeInTheDocument();
+    expect(await screen.findByText('May we text you about your Routes and payouts?')).toBeInTheDocument();
   });
 
   it.each(['yes', 'no'] as const)('does not ask an Operator who answered %s', async (answer) => {
-    given(MOBILE, { textConsent: answer, textConsentMobile: MOBILE });
+    given(MOBILE, { textConsent: answer, textConsentMobile: MOBILE, textConsentScope: TEXT_CONSENT_SCOPE });
     render(<TextConsentPrompt userId="op-1" />);
     await waitFor(() => expect(consentGet).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('asks again an Operator whose yes was given before the question covered payouts', async () => {
+    given(MOBILE, { textConsent: 'yes', textConsentMobile: MOBILE });
+    render(<TextConsentPrompt userId="op-1" />);
+    expect(await screen.findByText('May we text you about your Routes and payouts?')).toBeInTheDocument();
   });
 
   it('does not ask an Operator with no mobile', async () => {
@@ -59,7 +66,7 @@ describe('TextConsentPrompt', () => {
     given(MOBILE);
     render(<TextConsentPrompt userId="op-1" />);
     await screen.findByRole('dialog');
-    consentGet.mockResolvedValue({ data: { id: 'op-1', textConsent: 'yes', textConsentMobile: MOBILE }, errors: undefined });
+    consentGet.mockResolvedValue({ data: { id: 'op-1', textConsent: 'yes', textConsentMobile: MOBILE, textConsentScope: TEXT_CONSENT_SCOPE }, errors: undefined });
     fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(mockCallApi).toHaveBeenCalledWith('/api/operator/text-consent', { consent: 'yes' });
@@ -69,7 +76,7 @@ describe('TextConsentPrompt', () => {
     given(MOBILE);
     render(<TextConsentPrompt userId="op-1" />);
     await screen.findByRole('dialog');
-    consentGet.mockResolvedValue({ data: { id: 'op-1', textConsent: 'no', textConsentMobile: MOBILE }, errors: undefined });
+    consentGet.mockResolvedValue({ data: { id: 'op-1', textConsent: 'no', textConsentMobile: MOBILE, textConsentScope: TEXT_CONSENT_SCOPE }, errors: undefined });
     fireEvent.click(screen.getByRole('button', { name }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(mockCallApi).toHaveBeenCalledWith('/api/operator/text-consent', { consent: 'no' });
@@ -88,9 +95,15 @@ describe('TextConsentPrompt', () => {
 
 describe('TextConsentSetting', () => {
   it('shows the current answer', async () => {
-    given(MOBILE, { textConsent: 'yes', textConsentMobile: MOBILE });
+    given(MOBILE, { textConsent: 'yes', textConsentMobile: MOBILE, textConsentScope: TEXT_CONSENT_SCOPE });
     render(<TextConsentSetting />);
     await waitFor(() => expect(screen.getByRole('switch')).toBeChecked());
+  });
+
+  it('is labelled with Routes and payouts', async () => {
+    given(MOBILE, { textConsent: 'yes', textConsentMobile: MOBILE, textConsentScope: TEXT_CONSENT_SCOPE });
+    render(<TextConsentSetting />);
+    expect(await screen.findByText('Texts about your Routes and payouts')).toBeInTheDocument();
   });
 
   it('shows off while unanswered', async () => {
@@ -101,10 +114,10 @@ describe('TextConsentSetting', () => {
   });
 
   it('records the new answer when switched', async () => {
-    given(MOBILE, { textConsent: 'no', textConsentMobile: MOBILE });
+    given(MOBILE, { textConsent: 'no', textConsentMobile: MOBILE, textConsentScope: TEXT_CONSENT_SCOPE });
     render(<TextConsentSetting />);
     await waitFor(() => expect(screen.getByRole('switch')).toBeEnabled());
-    consentGet.mockResolvedValue({ data: { id: 'op-1', textConsent: 'yes', textConsentMobile: MOBILE }, errors: undefined });
+    consentGet.mockResolvedValue({ data: { id: 'op-1', textConsent: 'yes', textConsentMobile: MOBILE, textConsentScope: TEXT_CONSENT_SCOPE }, errors: undefined });
     fireEvent.click(screen.getByRole('switch'));
     await waitFor(() => expect(mockCallApi).toHaveBeenCalledWith('/api/operator/text-consent', { consent: 'yes' }));
     await waitFor(() => expect(screen.getByRole('switch')).toBeChecked());
@@ -118,7 +131,7 @@ describe('TextConsentSetting', () => {
   });
 
   it('shows the error when a change cannot be saved', async () => {
-    given(MOBILE, { textConsent: 'no', textConsentMobile: MOBILE });
+    given(MOBILE, { textConsent: 'no', textConsentMobile: MOBILE, textConsentScope: TEXT_CONSENT_SCOPE });
     mockCallApi.mockRejectedValue(new Error('Could not save'));
     render(<TextConsentSetting />);
     await waitFor(() => expect(screen.getByRole('switch')).toBeEnabled());

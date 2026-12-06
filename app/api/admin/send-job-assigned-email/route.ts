@@ -193,7 +193,13 @@ async function textOperator(
   // Text Consent (ADR 0016): only an Operator who said yes for this very number. A row
   // that can't be read is treated as no answer rather than guessed at.
   const { data: consent } = await client.models.OperatorTextConsent.get({ id: operator.id });
-  if (effectiveTextConsent({ phone: operator.phone, textConsent: consent?.textConsent, textConsentMobile: consent?.textConsentMobile }) !== 'yes') {
+  const consentState = effectiveTextConsent({
+    phone: operator.phone,
+    textConsent: consent?.textConsent,
+    textConsentMobile: consent?.textConsentMobile,
+    textConsentScope: consent?.textConsentScope,
+  });
+  if (consentState !== 'yes') {
     return { result: { status: 'skipped', reason: NO_CONSENT_REASON.notAgreed }, mobile: masked };
   }
   if (!customOutputs.smsConfigurationSetName) {

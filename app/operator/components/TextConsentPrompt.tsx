@@ -6,8 +6,8 @@ import { useTextConsent } from '@/lib/useTextConsent';
 import styles from './TextConsentPrompt.module.css';
 
 /**
- * Asks an Operator once whether we may text them about their Routes (Text
- * Consent, ADR 0016). Shown only while their answer is unset and they have a
+ * Asks an Operator once whether we may text them about their Routes and
+ * payouts (Text Consent, ADR 0016, ADR 0017). Shown only while their answer is unset and they have a
  * mobile; closing it without choosing counts as no. If the answer can't be
  * saved it stays up with the error, so a failure is never taken for a no.
  */
@@ -17,8 +17,8 @@ export function TextConsentPrompt({ userId }: { userId: string | undefined }) {
   return (
     <Dialog
       open={shouldAsk}
-      title="May we text you about your Routes?"
-      description="We'll text your mobile when a Route is assigned to you. You can change this any time in Settings."
+      title="May we text you about your Routes and payouts?"
+      description="We'll text your mobile when a Route is assigned to you, and when a payout is raised for you. You can change this any time in Settings."
       onClose={saving ? undefined : () => void answer('no')}
       footer={
         <div className={styles.footer}>
